@@ -23,4 +23,16 @@ int branch_update(const struct repo *r, const char *branch_name, const char comm
 */
 int checkout(const struct repo *r, const char *branch_name);
 
+/*
+    put the head content into branch_hash
+    0 = ok, -1 = error
+*/
+int head_read(const struct repo *r, char branch_hash[HASH_HEX_LEN]);
+
+/*
+    put the branch content into latest_commit
+    0 = ok, -1 = error, 1 = branch doesn't exist
+*/
+int branch_read(const struct repo *r, char branch_name[MAX_BRANCH_NAME_LEN], char latest_commit[HASH_HEX_LEN]);
+
 #endif

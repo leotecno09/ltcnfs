@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <limits.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 
 static int head_write(const struct repo *r, const char *new_branch) {
     char HEAD_TMP[PATH_MAX];
@@ -155,4 +156,55 @@ int checkout(const struct repo *r, const char *branch_name) {
     //memcpy(r->current_branch, branch_name, sizeof r->current_branch);
     snprintf(r->current_branch, MAX_BRANCH_NAME_LEN, "%s", branch_name);
     return head_write(r, r->current_branch);        // così è un po' inutile il secondo parametro ma vb
+}
+
+int head_read(const struct repo *r, char branch_hash[HASH_HEX_LEN]) {
+    char path[PATH_MAX];
+
+    repo_path(r, path, sizeof path, "%s", "HEAD");
+
+    int fd = open(path, O_RDONLY);
+    if (fd == -1) {
+        perror("open failed");
+        return -1;
+    }
+
+    if (read_all(fd, branch_hash, HASH_HEX_LEN) == -1) {
+        perror("read failed");
+        close(fd);
+
+        return -1;
+    }
+
+    close(fd);
+    return 0;
+}
+
+int branch_read(const struct repo *r, char branch_name[MAX_BRANCH_NAME_LEN], char latest_commit[HASH_HEX_LEN]) {
+    char path[PATH_MAX];
+
+    repo_path(r, path, sizeof path, "refs/branches/%s", branch_name);
+
+    struct stat st;
+    if (stat(path, &st) == -1) {
+        perror("branch does not exist");
+        return 1;       // human error
+    }
+
+    int fd = open(path, O_RDONLY);
+    if (fd == -1) {
+        perror("open failed");
+        return -1;
+    }
+
+    if (read_all(fd, latest_commit, HASH_HEX_LEN) == -1) {
+        perror("read failed");
+        close(fd);
+        
+        return -1;
+    }
+
+    close(fd);
+    return 0;
+
 }

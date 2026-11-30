@@ -42,10 +42,10 @@ static int cmd_new_branch(int argc, char **argv, struct repo *r) {
 		return -1;
 	}
 
-	if (store_init(r, "/tmp/test") == -1) {
-		perror("store init failed");
-		return -1;
-	}
+	// if (store_init(r, "/tmp/test") == -1) {
+	// 	perror("store init failed");
+	// 	return -1;
+	// }
 
 	if (!new_branch(r, argv[1], r->last_commit)) {
 		printf("Branch %s was created successfully\n", argv[1]);

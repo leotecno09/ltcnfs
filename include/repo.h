@@ -10,6 +10,13 @@ struct repo {
     char last_commit[HASH_HEX_LEN];
 };
 
+struct commit {
+    char tree[HASH_HEX_LEN];
+    char parent[HASH_HEX_LEN];
+    bool has_parent;
+    long long time;
+};
+
 /*
     initializes the repository, the caller has to allocate a repo struct
     and give the root path of the repo to the function

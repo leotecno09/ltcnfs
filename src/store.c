@@ -441,6 +441,81 @@ fail:
     return -1;
 }
 
+int commit_read(const struct repo *r, char commit_hash[HASH_HEX_LEN], struct commit *c) {
+    void *commit_content = NULL;
+    size_t commit_content_len = 0;
+    int retval = 0;
+
+    if (store_get(r, commit_hash, &commit_content, &commit_content_len) == -1) {
+        perror("store_get failed");
+        return -1;
+    }
+
+    // parse bytes of the commit and check every entry
+    const char *p = commit_content;
+    const char *end = (const char *)commit_content + commit_content_len;
+
+    while (p < end) {
+        const char *nl = memchr(p, '\n', (size_t)(end - p));
+        if (nl == NULL) nl = end;
+
+        size_t line_len = (size_t)(nl - p);
+
+        if (line_len == 0) break;
+
+        // we got the line [p, p + line_len)
+        const char *sp = memchr(p, ' ', line_len);  // points to the space between the name and the value
+        size_t name_len = sp - p;   // check for name length (es: 'tree' or 'parent')
+
+        if (name_len == 4 && memcmp(p, "tree", 4) == 0) {
+            const char *val = sp + 1;
+            size_t val_len = line_len - (sp - p) - 1;
+
+            if (val_len < HASH_HEX_LEN - 1 || val_len > HASH_HEX_LEN - 1) {
+                // valore corrotto, capire cosa fare (preferirei autofixare)
+                retval = -1;
+                goto out;
+            }
+
+            memcpy(c->tree, val, val_len);
+            c->tree[val_len] = '\0';
+        } else if (name_len == 4 && memcmp(p, "time", 4) == 0) {
+            const char *val = sp + 1;
+            size_t val_len = line_len - (sp - p) - 1;
+
+            char tmp[32];
+            char *endptr;
+
+            if (val_len >= sizeof tmp) {
+                // non posso copiare in tmp
+                retval = -1;
+                goto out;
+            }
+
+            memcpy(tmp, val, val_len);
+            tmp[val_len] = '\0';
+
+            long long t = strtoll(tmp, &endptr, 10);
+
+            if (endptr == tmp || errno == ERANGE || *endptr != '\0') {
+                // fallito capire cosa fare
+                retval = -1;
+                goto out;
+            }
+
+            c->time = t;
+        }
+
+
+        p = nl + 1;
+
+    }
+
+out:
+    free(commit_content);
+    return retval;
+}
+
 /*
     snapshot_dir(path) -> hash:
 
