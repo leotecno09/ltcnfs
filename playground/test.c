@@ -22,6 +22,21 @@ struct command {
 
 char latest_tree[HASH_HEX_LEN]; // aiuto nn credo sia la cosa migliore
 
+static int commit_read_test(int argc, char **argv, struct repo *r) {
+	struct commit c;
+
+	if (!commit_read(r, r->last_commit, &c)) {
+		printf("Commit readed successfully.\n");
+		printf("[COMMIT]\ntree=%s\ntime=%lld\nmessage=%s\n", c.tree, c.time, c.msg);
+
+		if (c.has_parent) printf("parent=%s\n\n", c.parent);
+
+		return 0;
+	}
+
+	return -1;
+}
+
 static int cmd_init(int argc, char **argv, struct repo *r) {
 	if (argc != 2) {
 		fprintf(stderr, "usage: %s <path>\n", argv[0]);
@@ -92,7 +107,8 @@ static const struct command commands[] = {
 	{ "init", cmd_init, 2 },		// args are "init" and "path"
 	{ "snapshot", cmd_snapshot, 2 },
 	{ "branch", cmd_new_branch, 2 },
-	{ "commit", cmd_commit, 2 }
+	{ "commit", cmd_commit, 2 },
+	{ "commit-log", commit_read_test, 1 }
 };
 
 static size_t cmds_arr_size = sizeof(commands) / sizeof(struct command);
@@ -134,7 +150,6 @@ static int split_args(char *line, char *argv[], int max) {
 }
 
 int main(void) {
-	struct command cmd;
 	struct repo r;
 
 	char line[1024];
@@ -152,12 +167,16 @@ int main(void) {
 		
 		if (!strncmp(args[0], "exit", sizeof args[0])) break;
 
+		int found = 0;
 		for (size_t i = 0; i < cmds_arr_size; i++) {
-			cmd = commands[i];
-
-			if (!strncmp(cmd.name, args[0], strlen(cmd.name))) {
-				cmd.fn(argc, args, &r);
+			if (strcmp(commands[i].name, args[0]) == 0) {
+				commands[i].fn(argc, args, &r);
+				found = 1;
+				break;
 			}
 		}
+
+		if (!found)
+			fprintf(stderr, "unknown command: %s\n", args[0]);
 	}
 }

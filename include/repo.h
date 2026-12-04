@@ -13,6 +13,7 @@ struct repo {
 struct commit {
     char tree[HASH_HEX_LEN];
     char parent[HASH_HEX_LEN];
+    char msg[MAX_COMMIT_NAME_LEN];
     bool has_parent;
     long long time;
 };

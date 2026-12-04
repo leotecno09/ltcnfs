@@ -404,7 +404,7 @@ int snapshot_dir(const struct repo *r, const char *path, char cascade_tree_hash[
 int commit(const struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *msg) {
     // generates a commit, the commit hash will be saved in the current branch file
     // commit content is: tree <tree_hash>\nparent\n<parent_commit_hash>\ntime\n<time>\nmessage <msg>
-    // magari limitare lunghezza msg
+
     time_t curtime;
     time(&curtime);
 
@@ -412,6 +412,9 @@ int commit(const struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *
     size_t buf_size = 0, buf_len = 0;
     char line[128];
     int n;
+
+    if (strlen(msg) >= MAX_COMMIT_NAME_LEN)
+        goto fail;  // forse qui il perror non va bene (meglio fprintf)
 
     n = snprintf(line, sizeof line, "tree %s\n", tree_root_hash);
     if (n < 0 || (size_t)n >= sizeof line) goto fail;
@@ -441,7 +444,7 @@ fail:
     return -1;
 }
 
-int commit_read(const struct repo *r, char commit_hash[HASH_HEX_LEN], struct commit *c) {
+int commit_read(const struct repo *r, const char commit_hash[HASH_HEX_LEN], struct commit *c) {
     void *commit_content = NULL;
     size_t commit_content_len = 0;
     int retval = 0;
@@ -461,7 +464,7 @@ int commit_read(const struct repo *r, char commit_hash[HASH_HEX_LEN], struct com
 
         size_t line_len = (size_t)(nl - p);
 
-        if (line_len == 0) break;
+        if (line_len == 0) p = nl + 1;
 
         // we got the line [p, p + line_len)
         const char *sp = memchr(p, ' ', line_len);  // points to the space between the name and the value
@@ -504,6 +507,27 @@ int commit_read(const struct repo *r, char commit_hash[HASH_HEX_LEN], struct com
             }
 
             c->time = t;
+        } else if (name_len == 7 && memcmp(p, "message", 7) == 0) {
+            const char *val = sp + 1;
+            size_t val_len = line_len - (sp - p) - 1;
+
+            // checkare se val_len è valido quando implemento lunghezza max
+            memcpy(c->msg, val, val_len);
+            c->msg[val_len] = '\0';
+        } else if (name_len == 6 && memcmp(p, "parent", 6) == 0) {
+            const char *val = sp + 1;
+            size_t val_len = line_len - (sp - p) - 1;
+
+            if (val_len < HASH_HEX_LEN - 1 || val_len > HASH_HEX_LEN - 1) {
+                // valore corrotto, capire cosa fare (preferirei autofixare)
+                retval = -1;
+                goto out;
+            }
+
+            memcpy(c->parent, val, val_len);
+            c->parent[val_len] = '\0';
+
+            c->has_parent = true;
         }
 
 

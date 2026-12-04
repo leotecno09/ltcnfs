@@ -3,7 +3,8 @@
 
 #include <stddef.h>
 
-#define HASH_HEX_LEN 65 /* 64 hex characters with '\0' */
+#define HASH_HEX_LEN 65             /* 64 hex characters with '\0' */
+#define MAX_COMMIT_NAME_LEN 4097    /* 4096 bytes with '\0' */
 
 struct snapshot_report {
     unsigned long sr_files;
@@ -12,6 +13,7 @@ struct snapshot_report {
 };
 
 struct repo;
+struct commit;
 
 /*
     create, if not exists, root/ and root/objects/. 
@@ -49,4 +51,6 @@ int snapshot_dir(const struct repo *r, const char *path, char cascade_tree_hash[
     make a commit (document me better pls)
 */
 int commit(const struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *msg);
+
+int commit_read(const struct repo *r, const char commit_hash[HASH_HEX_LEN], struct commit *c);
 #endif
