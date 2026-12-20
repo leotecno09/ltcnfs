@@ -4,6 +4,7 @@
 #include "store.h"
 #include "branch.h"
 #include "repo.h"
+#include "tree.h"
 
 // #define CHECK(cond) do { \
 // 	if (!(cond)) { \
@@ -35,6 +36,33 @@ static int commit_read_test(int argc, char **argv, struct repo *r) {
 	}
 
 	return -1;
+}
+
+static int cmd_history(int argc, char **argv, struct repo *r) {
+	struct commit c;
+	struct tree_iter it;
+	struct tree_entry e;
+
+	if (commit_read(r, r->last_commit, &c) == -1) {
+		perror("commit read failed");
+		return -1;
+	}
+
+	if (tree_iter_open(r, c.tree, &it) == -1) {
+		perror("tree_iter_open failed");
+		return -1;
+	}
+
+	while (tree_next(&it, &e) == 1) {
+		//printf("[TREE] %s")
+		// OCCHIO: e.name non è terminata da \0, va in heap overflow quando prova a leggerla, ho corretto con
+		// la precisione usando e.name_len
+		printf("[TREE ENTRY]\ntype=%c\nhash=%s\nname=%.*s\n\n", e.type, e.hash, (int)e.name_len, e.name);
+	}
+
+	tree_iter_close(&it);
+
+	return 0;
 }
 
 static int cmd_init(int argc, char **argv, struct repo *r) {
@@ -108,7 +136,8 @@ static const struct command commands[] = {
 	{ "snapshot", cmd_snapshot, 2 },
 	{ "branch", cmd_new_branch, 2 },
 	{ "commit", cmd_commit, 2 },
-	{ "commit-log", commit_read_test, 1 }
+	{ "commit-log", commit_read_test, 1 },
+	{ "history", cmd_history, 2 },
 };
 
 static size_t cmds_arr_size = sizeof(commands) / sizeof(struct command);

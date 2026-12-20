@@ -1,6 +1,7 @@
 #include "repo.h"
 #include "store.h"
 #include "utils.h"
+#include "tree.h"
 #include "branch.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -537,6 +538,43 @@ int commit_read(const struct repo *r, const char commit_hash[HASH_HEX_LEN], stru
 
 out:
     free(commit_content);
+    return retval;
+}
+
+int resolve_path(const struct repo *r, const char *root_tree, const char *path, struct tree_entry *out) {
+    struct tree_entry te;
+    
+    char *cur = root_tree;
+    char *tok = strtok(path, "/");
+
+    while (tok != NULL) {
+        tree_find(r, cur, tok, strlen(tok), &te);
+
+        if (te.type == 't')
+            // we haven't reached the file yet, this is another tree
+            cur = te.hash;
+
+        tok = strtok(NULL, "/");
+    }
+}
+
+int history(const struct repo *r, const char *filepath) {
+    struct commit c;
+    struct tree_entry te;
+    struct tree_iter it;
+
+    int retval = 0;
+
+    if (commit_read(r, r->last_commit, &c) == -1) {
+        perror("failed to read commit");
+        retval = -1;
+        goto out;
+    }
+
+    while (c.has_parent) {
+    }
+
+out:
     return retval;
 }
 
