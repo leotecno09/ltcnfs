@@ -97,7 +97,7 @@ int tree_find(const struct repo *r, const char *tree_hash, const char *name, siz
         return -1;
 
     int rc;
-    while ((rc == tree_next(&it, &te)) == 1) {
+    while ((rc = tree_next(&it, &te)) == 1) {
         if (te.name_len == name_len && memcmp(te.name, name, name_len) == 0) {
             // element found
             out->type = te.type;

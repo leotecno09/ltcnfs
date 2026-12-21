@@ -39,28 +39,42 @@ static int commit_read_test(int argc, char **argv, struct repo *r) {
 }
 
 static int cmd_history(int argc, char **argv, struct repo *r) {
-	struct commit c;
-	struct tree_iter it;
-	struct tree_entry e;
+	// if (tree_iter_open(r, c.tree, &it) == -1) {
+	// 	perror("tree_iter_open failed");
+	// 	return -1;
+	// }
 
-	if (commit_read(r, r->last_commit, &c) == -1) {
-		perror("commit read failed");
+	// while (tree_next(&it, &e) == 1) {
+	// 	//printf("[TREE] %s")
+	// 	// OCCHIO: e.name non è terminata da \0, va in heap overflow quando prova a leggerla, ho corretto con
+	// 	// la precisione usando e.name_len
+	// 	printf("[TREE ENTRY]\ntype=%c\nhash=%s\nname=%.*s\n\n", e.type, e.hash, (int)e.name_len, e.name);
+	// }
+
+	// tree_iter_close(&it);
+
+	// int rc = resolve_path(r, c.tree, "just_a_folder/file1.txt", &e);
+	// printf("exit_code=%d\n", rc);
+	// printf("[BLOB] hash=%s	type=%c\n", e.hash, e.type);
+
+	struct h_elem *h;
+	size_t elements;
+
+	if (history(r, "just_a_folder/file1.txt", &h, &elements) == -1) {
+		perror("history failed");
+		free(h);
 		return -1;
 	}
 
-	if (tree_iter_open(r, c.tree, &it) == -1) {
-		perror("tree_iter_open failed");
-		return -1;
+	for (size_t i = 0; i < elements; i++) {
+		printf("ciclo giro %d\n", i);
+		if (h[i].commit_time == 0) {
+			printf("file rimasto invariato\n");
+		}
+		printf("HISTORY OF file1.txt\ncommit %s -> message: %s\n", h[i].commit_hash, h[i].commit_msg);
 	}
 
-	while (tree_next(&it, &e) == 1) {
-		//printf("[TREE] %s")
-		// OCCHIO: e.name non è terminata da \0, va in heap overflow quando prova a leggerla, ho corretto con
-		// la precisione usando e.name_len
-		printf("[TREE ENTRY]\ntype=%c\nhash=%s\nname=%.*s\n\n", e.type, e.hash, (int)e.name_len, e.name);
-	}
-
-	tree_iter_close(&it);
+	free(h);
 
 	return 0;
 }
@@ -185,7 +199,7 @@ int main(void) {
 	char *args[MAX_ARGS];
 
 	while (1) {
-		printf("\n\n[REPOSITORY]\n\nroot=%s\ncurrent_branch=%s\nlast_commit=%s\n\n", r.root, r.current_branch, r.last_commit);
+		printf("\n\n[REPOSITORY]\n\nroot=%s\ncurrent_branch=%s\nlast_commit=%s\nn_commits=%d\n\n", r.root, r.current_branch, r.last_commit, r.commits);
 		printf("ltcnfs> ");
 		fflush(stdout);
 

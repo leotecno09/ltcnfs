@@ -98,6 +98,8 @@ int store_init(struct repo *r, const char *root) {
         return -1;
     }
 
+    r->commits = 0;
+
     return 0;
 }
 
@@ -402,7 +404,7 @@ int snapshot_dir(const struct repo *r, const char *path, char cascade_tree_hash[
     return 0;
 }
 
-int commit(const struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *msg) {
+int commit(struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *msg) {
     // generates a commit, the commit hash will be saved in the current branch file
     // commit content is: tree <tree_hash>\nparent\n<parent_commit_hash>\ntime\n<time>\nmessage <msg>
 
@@ -436,6 +438,8 @@ int commit(const struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *
     if (branch_update(r, r->current_branch, r->last_commit) == -1) goto fail;
 
     free(buf);
+
+    r->commits += 1;
 
     return 0;
 
@@ -536,6 +540,9 @@ int commit_read(const struct repo *r, const char commit_hash[HASH_HEX_LEN], stru
 
     }
 
+    memcpy(c->commit_hash, commit_hash, HASH_HEX_LEN - 1);
+    c->commit_hash[HASH_HEX_LEN - 1] = '\0';
+
 out:
     free(commit_content);
     return retval;
@@ -544,37 +551,149 @@ out:
 int resolve_path(const struct repo *r, const char *root_tree, const char *path, struct tree_entry *out) {
     struct tree_entry te;
     
-    char *cur = root_tree;
-    char *tok = strtok(path, "/");
+    char cur[HASH_HEX_LEN];
+    //char *tok = strtok(path, "/");
 
-    while (tok != NULL) {
-        tree_find(r, cur, tok, strlen(tok), &te);
+    if (strlen(root_tree) != HASH_HEX_LEN - 1)
+        return -1;
 
-        if (te.type == 't')
-            // we haven't reached the file yet, this is another tree
-            cur = te.hash;
+    memcpy(cur, root_tree, HASH_HEX_LEN);
 
-        tok = strtok(NULL, "/");
+    memset(&te, 0, sizeof te);
+    te.type = 't';
+    memcpy(te.hash, root_tree, HASH_HEX_LEN);
+
+    const char *p = path;
+
+    while (*p != '\0') {
+        const char *slash = strchr(p, '/');
+        size_t len = slash ? (size_t)(slash - p) : strlen(p);
+        const char *next = slash ? slash + 1 : p + len;
+
+        if (len == 0 || (len == 1 && p[0] == '.')) {
+            p = next;
+            continue;
+        }
+
+        if (len == 2 && p[0] == '.' && p[1] == '.')
+            return -1;
+
+        if (te.type != 't')
+            return 0;
+
+        int rc = tree_find(r, cur, p, len, &te);
+
+        if (rc != 1)
+            return rc;
+
+        memcpy(cur, te.hash, HASH_HEX_LEN);
+        p = next;
     }
+
+    *out = te;
+    out->name = NULL;
+    out->name_len = 0;
+    return 1;
 }
 
-int history(const struct repo *r, const char *filepath) {
-    struct commit c;
+static int h_push(struct h_elem **h, size_t *count, size_t *cap, const char *commit_hash, const struct commit *c, const char *blob_hash) {
+    if (*count == *cap) {
+        size_t new_cap = *cap ? *cap * 2 : 8;
+        struct h_elem *tmp = realloc(*h, new_cap * sizeof **h);
+
+        if (tmp == NULL)
+            return -1;
+        
+        *h = tmp;
+        *cap = new_cap;
+    }
+
+    struct h_elem *e = &(*h)[*count];
+    memset(e, 0, sizeof *e);
+    memcpy(e->commit_hash, commit_hash, HASH_HEX_LEN - 1);
+    memcpy(e->blob_hash, blob_hash, HASH_HEX_LEN - 1);
+    snprintf(e->commit_msg, sizeof e->commit_msg, "%s", c->msg);
+    e->commit_time = c->time;
+
+    (*count)++;
+
+    return 0;
+}
+
+int history(const struct repo *r, const char *filepath, struct h_elem **h, size_t *count) {
+    // Se c'è più di un commit gira all'infinito, voglio caprilo da solo claude stai zitto
+
+    *h = NULL;
+    *count = 0;
+    size_t cap = 0;
+    int retval = -1;
+
+    struct commit c, prev;
     struct tree_entry te;
-    struct tree_iter it;
 
-    int retval = 0;
+    char cur[HASH_HEX_LEN];
+    char prev_hash[HASH_HEX_LEN];
+    char saved_hash[HASH_HEX_LEN];
 
-    if (commit_read(r, r->last_commit, &c) == -1) {
-        perror("failed to read commit");
-        retval = -1;
-        goto out;
+    int have_prev = 0, prev_present = 0;
+
+    if (strlen(r->last_commit) != HASH_HEX_LEN - 1)
+        return -1;
+
+    memcpy(cur, r->last_commit, HASH_HEX_LEN);
+
+    while (true) {
+        if (commit_read(r, cur, &c) == -1) {
+            perror("failed to read commit");
+            goto out;
+        }
+
+        int rc = resolve_path(r, c.tree, filepath, &te);
+        if (rc == -1) {
+            perror("resolve_path failed");
+            goto out;
+        }
+
+        int present = (rc == 1);
+
+        if (have_prev) {
+            int changed = (present != prev_present) || (present && memcmp(te.hash, saved_hash, HASH_HEX_LEN - 1) != 0);
+
+            if (changed && prev_present) {
+                if (h_push(h, count, &cap, prev_hash, &prev, saved_hash) == -1)
+                    goto out;
+            }
+        }
+
+        prev = c;
+        memcpy(prev_hash, cur, HASH_HEX_LEN);
+        prev_present = present;
+
+        if (present)
+            memcpy(saved_hash, te.hash, HASH_HEX_LEN);
+
+        have_prev = 1;
+
+        if (!c.has_parent)
+            break;
+
+        memcpy(cur, c.parent, HASH_HEX_LEN);
     }
 
-    while (c.has_parent) {
+    if (prev_present) {
+        if (h_push(h, count, &cap, prev_hash, &prev, saved_hash) == -1)
+            goto out;
     }
+
+    retval = 0;
 
 out:
+    if (retval != 0) {
+        free(*h);
+        *h = NULL;
+        *count = 0;
+    }
+
     return retval;
 }
 

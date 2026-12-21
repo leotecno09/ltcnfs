@@ -16,6 +16,7 @@ struct repo;
 struct commit;
 struct tree_iter;
 struct tree_entry;
+struct h_elem;
 
 /*
     create, if not exists, root/ and root/objects/. 
@@ -52,7 +53,7 @@ int snapshot_dir(const struct repo *r, const char *path, char cascade_tree_hash[
 /*
     make a commit (document me better pls)
 */
-int commit(const struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *msg);
+int commit(struct repo *r, char tree_root_hash[HASH_HEX_LEN], const char *msg);
 
 /*
     reads commit of commit_hash and store it into struct commit
@@ -64,4 +65,9 @@ int commit_read(const struct repo *r, const char commit_hash[HASH_HEX_LEN], stru
     1 = found, 0 = doesn't exist, -1 = error
 */
 int resolve_path(const struct repo *r, const char *root_tree, const char *path, struct tree_entry *out);
+
+/*
+    Populate *h with an array of struct h_elem containing info about the history of filepath
+*/
+int history(const struct repo *r, const char *filepath, struct h_elem **h, size_t *count);
 #endif

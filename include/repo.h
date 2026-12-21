@@ -8,14 +8,23 @@ struct repo {
     char root[PATH_MAX];
     char current_branch[21];    // branch name cannot be more than 20 characters
     char last_commit[HASH_HEX_LEN];
+    int commits;
 };
 
 struct commit {
+    char commit_hash[HASH_HEX_LEN];
     char tree[HASH_HEX_LEN];
     char parent[HASH_HEX_LEN];
     char msg[MAX_COMMIT_NAME_LEN];
     bool has_parent;
     long long time;
+};
+
+struct h_elem {
+    char blob_hash[HASH_HEX_LEN];
+    char commit_hash[HASH_HEX_LEN];
+    char commit_msg[MAX_COMMIT_NAME_LEN];
+    long long commit_time;
 };
 
 /*
