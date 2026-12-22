@@ -5,6 +5,7 @@
 #include "branch.h"
 #include "repo.h"
 #include "tree.h"
+#include "utils.h"
 
 // #define CHECK(cond) do { \
 // 	if (!(cond)) { \
@@ -39,39 +40,34 @@ static int commit_read_test(int argc, char **argv, struct repo *r) {
 }
 
 static int cmd_history(int argc, char **argv, struct repo *r) {
-	// if (tree_iter_open(r, c.tree, &it) == -1) {
-	// 	perror("tree_iter_open failed");
-	// 	return -1;
-	// }
-
-	// while (tree_next(&it, &e) == 1) {
-	// 	//printf("[TREE] %s")
-	// 	// OCCHIO: e.name non è terminata da \0, va in heap overflow quando prova a leggerla, ho corretto con
-	// 	// la precisione usando e.name_len
-	// 	printf("[TREE ENTRY]\ntype=%c\nhash=%s\nname=%.*s\n\n", e.type, e.hash, (int)e.name_len, e.name);
-	// }
-
-	// tree_iter_close(&it);
-
-	// int rc = resolve_path(r, c.tree, "just_a_folder/file1.txt", &e);
-	// printf("exit_code=%d\n", rc);
-	// printf("[BLOB] hash=%s	type=%c\n", e.hash, e.type);
+	if (argc != 2) {
+		fprintf(stderr, "usage: %s <file_path>\n", argv[0]);
+		return -1;
+	}
 
 	struct h_elem *h;
 	size_t elements;
 
-	if (history(r, "just_a_folder/file1.txt", &h, &elements) == -1) {
+	if (history(r, argv[1], &h, &elements) == -1) {
 		perror("history failed");
 		free(h);
 		return -1;
 	}
 
+	printf("=== HISTORY of %s ===\n\n", argv[1]);
 	for (size_t i = 0; i < elements; i++) {
-		printf("ciclo giro %d\n", i);
-		if (h[i].commit_time == 0) {
-			printf("file rimasto invariato\n");
-		}
-		printf("HISTORY OF file1.txt\ncommit %s -> message: %s\n", h[i].commit_hash, h[i].commit_msg);
+		char date[32];
+		format_time(h[i].commit_time, date, sizeof date);
+
+		printf("commit %.8s:\n", h[i].commit_hash);
+
+		if(!h[i].has_old)
+			printf("  - %.4s (new file)\n", h[i].blob_hash);
+		else
+			printf("  - %.4s -> %.4s\n", h[i].old_blob_hash, h[i].blob_hash);
+
+		printf("  - %s\n", h[i].commit_msg);
+		printf("  - %s\n\n", date);
 	}
 
 	free(h);
@@ -198,8 +194,11 @@ int main(void) {
 	char line[1024];
 	char *args[MAX_ARGS];
 
+	printf("Welcome to the Lossless Tracked-content Namespace Filesystem (ltcnfs)\n");
+	printf("You did not specified any command, let's drop you to a shell!\n\n");
+
 	while (1) {
-		printf("\n\n[REPOSITORY]\n\nroot=%s\ncurrent_branch=%s\nlast_commit=%s\nn_commits=%d\n\n", r.root, r.current_branch, r.last_commit, r.commits);
+		//printf("\n\n[REPOSITORY]\n\nroot=%s\ncurrent_branch=%s\nlast_commit=%s\nn_commits=%d\n\n", r.root, r.current_branch, r.last_commit, r.commits);
 		printf("ltcnfs> ");
 		fflush(stdout);
 

@@ -28,4 +28,9 @@ int repo_path(const struct repo *r, char *out, size_t size, const char *fmt, ...
     get the full path of an object starting from its hash
 */
 void object_path(const struct repo *r, const char *hash_hex, char *out, size_t size);
+
+/*
+    format a Unix standard time_t into a %d-%m-%Y %H:%M:%S string to *out
+*/
+int format_time(long long s, char *out, size_t size);
 #endif

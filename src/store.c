@@ -218,6 +218,8 @@ int store_get(const struct repo *r, const char *hash_hex, void **data, size_t *l
 }
 
 int snapshot_dir(const struct repo *r, const char *path, char cascade_tree_hash[HASH_HEX_LEN], struct snapshot_report *sr) {
+    // SKIPPARE FILE CHE NON SONO STATI TOCCATI (nei successivi snapshot dopo modifiche)
+
     void *buf = NULL;
     size_t buf_size = 0;        // total allocated size
     size_t buf_len = 0;         // used size
@@ -454,6 +456,8 @@ int commit_read(const struct repo *r, const char commit_hash[HASH_HEX_LEN], stru
     size_t commit_content_len = 0;
     int retval = 0;
 
+    memset(c, 0, sizeof c);
+
     if (store_get(r, commit_hash, &commit_content, &commit_content_len) == -1) {
         perror("store_get failed");
         return -1;
@@ -596,7 +600,7 @@ int resolve_path(const struct repo *r, const char *root_tree, const char *path, 
     return 1;
 }
 
-static int h_push(struct h_elem **h, size_t *count, size_t *cap, const char *commit_hash, const struct commit *c, const char *blob_hash) {
+static int h_push(struct h_elem **h, size_t *count, size_t *cap, const char *commit_hash, const struct commit *c, const char *blob_hash, const char *old_blob_hash) {
     if (*count == *cap) {
         size_t new_cap = *cap ? *cap * 2 : 8;
         struct h_elem *tmp = realloc(*h, new_cap * sizeof **h);
@@ -612,6 +616,10 @@ static int h_push(struct h_elem **h, size_t *count, size_t *cap, const char *com
     memset(e, 0, sizeof *e);
     memcpy(e->commit_hash, commit_hash, HASH_HEX_LEN - 1);
     memcpy(e->blob_hash, blob_hash, HASH_HEX_LEN - 1);
+    if (old_blob_hash != NULL) {
+        memcpy(e->old_blob_hash, old_blob_hash, HASH_HEX_LEN - 1);
+        e->has_old = true;
+    }
     snprintf(e->commit_msg, sizeof e->commit_msg, "%s", c->msg);
     e->commit_time = c->time;
 
@@ -621,8 +629,6 @@ static int h_push(struct h_elem **h, size_t *count, size_t *cap, const char *com
 }
 
 int history(const struct repo *r, const char *filepath, struct h_elem **h, size_t *count) {
-    // Se c'è più di un commit gira all'infinito, voglio caprilo da solo claude stai zitto
-
     *h = NULL;
     *count = 0;
     size_t cap = 0;
@@ -643,10 +649,14 @@ int history(const struct repo *r, const char *filepath, struct h_elem **h, size_
     memcpy(cur, r->last_commit, HASH_HEX_LEN);
 
     while (true) {
+        memset(&c, 0, sizeof c);        // i don't fucking now why i need to do this, i mean... caching (gcc fault)?
+
         if (commit_read(r, cur, &c) == -1) {
             perror("failed to read commit");
             goto out;
         }
+
+        //printf("[DEBUG] COMMIT CHE HO LETTO %s, HAS_PARENT=%d\n", c.commit_hash, (int)c.has_parent);
 
         int rc = resolve_path(r, c.tree, filepath, &te);
         if (rc == -1) {
@@ -660,7 +670,7 @@ int history(const struct repo *r, const char *filepath, struct h_elem **h, size_
             int changed = (present != prev_present) || (present && memcmp(te.hash, saved_hash, HASH_HEX_LEN - 1) != 0);
 
             if (changed && prev_present) {
-                if (h_push(h, count, &cap, prev_hash, &prev, saved_hash) == -1)
+                if (h_push(h, count, &cap, prev_hash, &prev, saved_hash, present ? te.hash : NULL) == -1)
                     goto out;
             }
         }
@@ -669,19 +679,23 @@ int history(const struct repo *r, const char *filepath, struct h_elem **h, size_
         memcpy(prev_hash, cur, HASH_HEX_LEN);
         prev_present = present;
 
-        if (present)
+        if (present) {
             memcpy(saved_hash, te.hash, HASH_HEX_LEN);
+        }
 
         have_prev = 1;
 
-        if (!c.has_parent)
+        if (!c.has_parent) {
+            //printf("[DEBUG] arrivato a commit senza parent\n");
             break;
+        }
 
         memcpy(cur, c.parent, HASH_HEX_LEN);
+        //printf("[DEBUG] ORA CUR PUNTA A %.*s\n", HASH_HEX_LEN - 1, cur);
     }
 
     if (prev_present) {
-        if (h_push(h, count, &cap, prev_hash, &prev, saved_hash) == -1)
+        if (h_push(h, count, &cap, prev_hash, &prev, saved_hash, NULL) == -1)
             goto out;
     }
 

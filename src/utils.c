@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdarg.h>
+#include <time.h>
 
 /* writes buf into fd */
 int write_all(int fd, const void *buf, size_t len) {
@@ -102,4 +103,17 @@ int repo_path(const struct repo *r, char *out, size_t size, const char *fmt, ...
 
 void object_path(const struct repo *r, const char *hash_hex, char *out, size_t size) {
     snprintf(out, size, "%s/objects/%.2s/%s", r->root, hash_hex, hash_hex + 2);
+}
+
+int format_time(long long s, char *out, size_t size) {
+    time_t t = (time_t)s;
+    struct tm tm;
+
+    if (localtime_r(&t, &tm) == NULL)
+        return -1;
+
+    if (strftime(out, size, "%d-%m-%Y %H:%M:%S", &tm) == 0)
+        return -1;
+
+    return 0;
 }

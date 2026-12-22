@@ -22,9 +22,11 @@ struct commit {
 
 struct h_elem {
     char blob_hash[HASH_HEX_LEN];
+    char old_blob_hash[HASH_HEX_LEN];
     char commit_hash[HASH_HEX_LEN];
     char commit_msg[MAX_COMMIT_NAME_LEN];
     long long commit_time;
+    bool has_old;
 };
 
 /*
